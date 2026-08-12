@@ -1,0 +1,45 @@
+using UnityEngine;
+
+public class FloatingText : MonoBehaviour
+{
+    public float speed = 1.5f;
+    public float lifeTime = 0.8f;
+
+    private TextMesh textMesh;
+    private Color startColor;
+    private float timer = 0f;
+
+    void Start()
+    {
+        textMesh = GetComponent<TextMesh>();
+        startColor = textMesh.color;
+        Destroy(gameObject, lifeTime);
+    }
+
+    void Update()
+    {
+        timer += Time.deltaTime;
+
+        transform.position += Vector3.up * speed * Time.deltaTime;
+
+        Color c = startColor;
+        c.a = Mathf.Lerp(1f, 0f, timer / lifeTime);
+        textMesh.color = c;
+    }
+
+    public static void Create(string text, Vector3 position, Color color)
+    {
+        GameObject obj = new GameObject("FloatingText");
+        obj.transform.position = position;
+
+        TextMesh tm = obj.AddComponent<TextMesh>();
+        tm.text = text;
+        tm.fontSize = 40;
+        tm.characterSize = 0.08f;
+        tm.anchor = TextAnchor.MiddleCenter;
+        tm.alignment = TextAlignment.Center;
+        tm.color = color;
+
+        obj.AddComponent<FloatingText>();
+    }
+}

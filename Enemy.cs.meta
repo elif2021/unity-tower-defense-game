@@ -1,0 +1,160 @@
+using UnityEngine;
+
+public enum EnemyType
+{
+    Normal,
+    Fast,
+    Tank
+}
+
+public class Enemy : MonoBehaviour
+{
+    public EnemyType type = EnemyType.Normal;
+
+    public float speed = 2f;
+    public int health = 3;
+    public int goldReward = 5;
+
+    private Transform[] waypoints;
+    private int currentWaypointIndex = 0;
+    private bool isDying = false;
+
+    private SpriteRenderer sr;
+    private Color originalColor;
+    private Vector3 originalScale;
+
+    void Start()
+    {
+        sr = GetComponent<SpriteRenderer>();
+        if (sr != null)
+            originalColor = sr.color;
+
+        originalScale = transform.localScale;
+
+        if (type == EnemyType.Fast)
+        {
+            speed = 4f;
+            health = 2;
+            goldReward = 7;
+        }
+        else if (type == EnemyType.Tank)
+        {
+            speed = 1f;
+            health = 8;
+            goldReward = 12;
+        }
+
+        GameObject[] waypointObjects = GameObject.FindGameObjectsWithTag("Waypoint");
+        waypoints = new Transform[waypointObjects.Length];
+
+        for (int i = 0; i < waypointObjects.Length; i++)
+            waypoints[i] = waypointObjects[i].transform;
+
+        System.Array.Sort(waypoints, (a, b) =>
+            GetWaypointNumber(a.name).CompareTo(GetWaypointNumber(b.name))
+        );
+    }
+
+    void Update()
+    {
+        if (isDying) return;
+
+        if (waypoints == null || waypoints.Length == 0)
+            return;
+
+        Transform target = waypoints[currentWaypointIndex];
+
+        transform.position = Vector2.MoveTowards(
+            transform.position,
+            target.position,
+            speed * Time.deltaTime
+        );
+
+        if (Vector2.Distance(transform.position, target.position) < 0.1f)
+        {
+            currentWaypointIndex++;
+
+            if (currentWaypointIndex >= waypoints.Length)
+            {
+                GameManager.instance.TakeBaseDamage(1);
+                Destroy(gameObject);
+            }
+        }
+    }
+
+    public void TakeDamage(int damage)
+    {
+        if (isDying) return;
+
+        health -= damage;
+
+        StopCoroutine(nameof(HitEffect));
+        StartCoroutine(HitEffect());
+
+        if (health <= 0)
+        {
+            isDying = true;
+
+            GameManager.instance.AddGold(goldReward);
+
+            FloatingText.Create(
+                "+" + goldReward + " Gold",
+                transform.position + Vector3.up * 0.4f,
+                Color.yellow
+            );
+
+            StartCoroutine(DieEffect());
+        }
+    }
+
+    System.Collections.IEnumerator HitEffect()
+    {
+        if (sr != null)
+            sr.color = Color.red;
+
+        transform.localScale = originalScale * 1.25f;
+
+        yield return new WaitForSeconds(0.08f);
+
+        if (sr != null)
+            sr.color = originalColor;
+
+        transform.localScale = originalScale;
+    }
+
+    System.Collections.IEnumerator DieEffect()
+    {
+        float duration = 0.25f;
+        float timer = 0f;
+
+        Vector3 startScale = transform.localScale;
+
+        while (timer < duration)
+        {
+            timer += Time.deltaTime;
+            float t = timer / duration;
+
+            transform.localScale = Vector3.Lerp(startScale, startScale * 1.8f, t);
+
+            if (sr != null)
+            {
+                Color c = sr.color;
+                c.a = Mathf.Lerp(1f, 0f, t);
+                sr.color = c;
+            }
+
+            transform.Rotate(0, 0, 720 * Time.deltaTime);
+
+            yield return null;
+        }
+
+        Destroy(gameObject);
+    }
+
+    int GetWaypointNumber(string name)
+    {
+        string number = name.Replace("Waypoint", "");
+        int.TryParse(number, out int result);
+        return result;
+    }
+}

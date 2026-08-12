@@ -1,0 +1,38 @@
+using UnityEngine;
+
+public class BaseHealthBar : MonoBehaviour
+{
+    public Transform fill;
+
+    private float maxHealth;
+    private Vector3 startScale;
+    private Vector3 startPosition;
+
+    void Start()
+    {
+        maxHealth = GameManager.instance.baseHealth;
+
+        startScale = fill.localScale;
+        startPosition = fill.localPosition;
+    }
+
+    void Update()
+    {
+        if (fill == null) return;
+
+        float ratio = (float)GameManager.instance.baseHealth / maxHealth;
+        ratio = Mathf.Clamp01(ratio);
+
+        fill.localScale = new Vector3(
+            startScale.x * ratio,
+            startScale.y,
+            startScale.z
+        );
+
+        fill.localPosition = new Vector3(
+            startPosition.x - (startScale.x * (1f - ratio)) / 2f,
+            startPosition.y,
+            startPosition.z
+        );
+    }
+}

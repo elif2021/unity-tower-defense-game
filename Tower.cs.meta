@@ -1,0 +1,157 @@
+using UnityEngine;
+
+public class Tower : MonoBehaviour
+{
+    public float range = 3f;
+    public float fireRate = 1f;
+    public int damage = 1;
+
+    public int level = 1;
+    public int upgradeCost = 20;
+
+    private float fireCooldown = 0f;
+
+    private LineRenderer laserLine;
+    private LineRenderer rangeLine;
+
+    void Start()
+    {
+        CreateLaser();
+        CreateRangeCircle();
+    }
+
+    void Update()
+    {
+        fireCooldown -= Time.deltaTime;
+
+        UpdateRangeCircle();
+
+        Enemy target = FindNearestEnemy();
+
+        if (target != null && fireCooldown <= 0f)
+        {
+            target.TakeDamage(damage);
+            ShowLaser(target.transform.position);
+            fireCooldown = 1f / fireRate;
+        }
+    }
+
+    void OnMouseDown()
+    {
+        if (GameManager.instance.CanBuild())
+        {
+            Upgrade();
+        }
+    }
+
+    void CreateLaser()
+    {
+        laserLine = gameObject.AddComponent<LineRenderer>();
+        laserLine.positionCount = 2;
+        laserLine.startWidth = 0.08f;
+        laserLine.endWidth = 0.03f;
+        laserLine.useWorldSpace = true;
+        laserLine.material = new Material(Shader.Find("Sprites/Default"));
+        laserLine.startColor = Color.yellow;
+        laserLine.endColor = Color.red;
+        laserLine.sortingOrder = 1000;
+        laserLine.enabled = false;
+    }
+
+    void CreateRangeCircle()
+    {
+        GameObject obj = new GameObject("RangeCircle");
+        obj.transform.position = transform.position;
+
+        rangeLine = obj.AddComponent<LineRenderer>();
+        rangeLine.positionCount = 121;
+        rangeLine.loop = true;
+        rangeLine.useWorldSpace = true;
+
+        rangeLine.startWidth = 0.03f;
+        rangeLine.endWidth = 0.03f;
+
+        rangeLine.material = new Material(Shader.Find("Sprites/Default"));
+        rangeLine.startColor = Color.green;
+        rangeLine.endColor = Color.green;
+
+        rangeLine.sortingLayerName = "Default";
+        rangeLine.sortingOrder = 9999;
+
+        rangeLine.enabled = true;
+    }
+
+    void UpdateRangeCircle()
+    {
+        if (rangeLine == null) return;
+
+        rangeLine.transform.position = Vector3.zero;
+
+        int points = 121;
+
+        for (int i = 0; i < points; i++)
+        {
+            float angle = i * Mathf.PI * 2f / (points - 1);
+
+            float x = transform.position.x + Mathf.Cos(angle) * range;
+            float y = transform.position.y + Mathf.Sin(angle) * range;
+
+            rangeLine.SetPosition(i, new Vector3(x, y, -1f));
+        }
+    }
+
+    void Upgrade()
+    {
+        if (GameManager.instance.SpendGold(upgradeCost))
+        {
+            level++;
+            damage += 1;
+            fireRate += 0.5f;
+            range += 0.3f;
+            upgradeCost += 15;
+
+            transform.localScale *= 1.1f;
+
+            Debug.Log("Tower upgraded to level " + level);
+        }
+    }
+
+    void ShowLaser(Vector3 targetPosition)
+    {
+        StopAllCoroutines();
+        StartCoroutine(LaserRoutine(targetPosition));
+    }
+
+    System.Collections.IEnumerator LaserRoutine(Vector3 targetPosition)
+    {
+        laserLine.enabled = true;
+
+        laserLine.SetPosition(0, transform.position);
+        laserLine.SetPosition(1, targetPosition);
+
+        yield return new WaitForSeconds(0.12f);
+
+        laserLine.enabled = false;
+    }
+
+    Enemy FindNearestEnemy()
+    {
+        Enemy[] enemies = FindObjectsByType<Enemy>(FindObjectsInactive.Exclude);
+
+        Enemy nearest = null;
+        float nearestDistance = Mathf.Infinity;
+
+        foreach (Enemy enemy in enemies)
+        {
+            float distance = Vector2.Distance(transform.position, enemy.transform.position);
+
+            if (distance < nearestDistance && distance <= range)
+            {
+                nearest = enemy;
+                nearestDistance = distance;
+            }
+        }
+
+        return nearest;
+    }
+}

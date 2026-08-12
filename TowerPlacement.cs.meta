@@ -1,0 +1,256 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+public class TowerPlacement : MonoBehaviour
+{
+    public GameObject normalTower;
+    public GameObject fastTower;
+    public GameObject heavyTower;
+    public GameObject shadowZonePrefab;
+
+    public int normalCost = 25;
+    public int fastCost = 35;
+    public int heavyCost = 50;
+    public int shadowCost = 20;
+
+    public int selectedItem = -1;
+    // 0 normal, 1 fast, 2 heavy, 3 shadow
+
+    private bool isHolding = false;
+    private LineRenderer previewRange;
+
+    void Start()
+    {
+        CreatePreviewRange();
+    }
+
+    void Update()
+    {
+        if (!GameManager.instance.CanBuild())
+            return;
+
+        if (Input.GetKeyDown(KeyCode.Alpha1)) SelectNormal();
+        if (Input.GetKeyDown(KeyCode.Alpha2)) SelectFast();
+        if (Input.GetKeyDown(KeyCode.Alpha3)) SelectHeavy();
+        if (Input.GetKeyDown(KeyCode.Alpha4)) SelectShadow();
+
+        if (selectedItem == -1)
+        {
+            HidePreviewRange();
+            return;
+        }
+
+        Vector3 mousePos = Camera.main.ScreenToWorldPoint(Input.mousePosition);
+        mousePos.z = 0;
+
+        if (Input.GetMouseButtonDown(0))
+        {
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
+                return;
+
+            isHolding = true;
+        }
+
+        if (isHolding && Input.GetMouseButton(0))
+        {
+            if (selectedItem == 3)
+            {
+                HidePreviewRange();
+            }
+            else
+            {
+                ShowPreviewRange(mousePos, GetSelectedRange());
+            }
+        }
+
+        if (isHolding && Input.GetMouseButtonUp(0))
+        {
+            isHolding = false;
+            HidePreviewRange();
+
+            if (selectedItem == 3)
+            {
+                BuyShadow(mousePos);
+            }
+            else
+            {
+                PlaceTower(mousePos);
+            }
+        }
+    }
+
+    public void SelectNormal()
+    {
+        selectedItem = 0;
+        Debug.Log("Normal Tower Selected");
+    }
+
+    public void SelectFast()
+    {
+        selectedItem = 1;
+        Debug.Log("Fast Tower Selected");
+    }
+
+    public void SelectHeavy()
+    {
+        selectedItem = 2;
+        Debug.Log("Heavy Tower Selected");
+    }
+
+    public void SelectShadow()
+    {
+        selectedItem = 3;
+        Debug.Log("Shadow Zone Selected");
+    }
+
+    void PlaceTower(Vector3 mousePos)
+    {
+        Collider2D hit = Physics2D.OverlapPoint(mousePos);
+
+        if (hit != null && hit.CompareTag("Shadow"))
+        {
+            GameObject prefab = GetSelectedTower();
+            int cost = GetSelectedCost();
+
+            if (GameManager.instance.SpendGold(cost))
+            {
+                GameObject tower = Instantiate(prefab, mousePos, Quaternion.identity);
+                StartCoroutine(PopEffect(tower.transform));
+
+                FloatingText.Create(
+                    "-" + cost + " Gold",
+                    mousePos + Vector3.up * 0.5f,
+                    Color.red
+                );
+            }
+        }
+        else
+        {
+            Debug.Log("Sadece gölgeye kule koyabilirsin!");
+        }
+    }
+
+    void BuyShadow(Vector3 mousePos)
+    {
+        Collider2D hit = Physics2D.OverlapPoint(mousePos);
+
+        if (hit != null)
+        {
+            Debug.Log("Buraya gölge koyamazsın, dolu alan!");
+            return;
+        }
+
+        if (GameManager.instance.SpendGold(shadowCost))
+        {
+            GameObject shadow = Instantiate(shadowZonePrefab, mousePos, Quaternion.identity);
+            StartCoroutine(PopEffect(shadow.transform));
+
+            FloatingText.Create(
+                "-" + shadowCost + " Gold",
+                mousePos + Vector3.up * 0.5f,
+                Color.red
+            );
+
+            selectedItem = -1;
+        }
+    }
+
+    GameObject GetSelectedTower()
+    {
+        if (selectedItem == 1)
+            return fastTower;
+
+        if (selectedItem == 2)
+            return heavyTower;
+
+        return normalTower;
+    }
+
+    int GetSelectedCost()
+    {
+        if (selectedItem == 1)
+            return fastCost;
+
+        if (selectedItem == 2)
+            return heavyCost;
+
+        return normalCost;
+    }
+
+    float GetSelectedRange()
+    {
+        GameObject towerPrefab = GetSelectedTower();
+        Tower tower = towerPrefab.GetComponent<Tower>();
+
+        if (tower != null)
+            return tower.range;
+
+        return 3f;
+    }
+
+    void CreatePreviewRange()
+    {
+        GameObject obj = new GameObject("PlacementRangePreview");
+
+        previewRange = obj.AddComponent<LineRenderer>();
+        previewRange.positionCount = 121;
+        previewRange.loop = true;
+        previewRange.useWorldSpace = true;
+
+        previewRange.startWidth = 0.03f;
+        previewRange.endWidth = 0.03f;
+
+        previewRange.material = new Material(Shader.Find("Sprites/Default"));
+        previewRange.startColor = new Color(0f, 1f, 0f, 0.6f);
+        previewRange.endColor = new Color(0f, 1f, 0f, 0.6f);
+
+        previewRange.sortingLayerName = "Default";
+        previewRange.sortingOrder = 9999;
+        previewRange.enabled = false;
+    }
+
+    void ShowPreviewRange(Vector3 center, float radius)
+    {
+        if (previewRange == null) return;
+
+        previewRange.enabled = true;
+
+        int points = 121;
+
+        for (int i = 0; i < points; i++)
+        {
+            float angle = i * Mathf.PI * 2f / (points - 1);
+
+            float x = center.x + Mathf.Cos(angle) * radius;
+            float y = center.y + Mathf.Sin(angle) * radius;
+
+            previewRange.SetPosition(i, new Vector3(x, y, -1f));
+        }
+    }
+
+    void HidePreviewRange()
+    {
+        if (previewRange != null)
+            previewRange.enabled = false;
+    }
+
+    System.Collections.IEnumerator PopEffect(Transform obj)
+    {
+        Vector3 finalScale = obj.localScale;
+        obj.localScale = Vector3.zero;
+
+        float timer = 0f;
+        float duration = 0.15f;
+
+        while (timer < duration)
+        {
+            timer += Time.deltaTime;
+            float t = timer / duration;
+
+            obj.localScale = Vector3.Lerp(Vector3.zero, finalScale, t);
+            yield return null;
+        }
+
+        obj.localScale = finalScale;
+    }
+}

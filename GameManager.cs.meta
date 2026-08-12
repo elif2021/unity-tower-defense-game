@@ -1,0 +1,268 @@
+using UnityEngine;
+using TMPro;
+using UnityEngine.SceneManagement;
+
+public enum GamePhase
+{
+    Start,
+    Prep,
+    Day,
+    Night,
+    GameOver,
+    Win
+}
+
+public class GameManager : MonoBehaviour
+{
+    public static GameManager instance;
+
+    public int gold = 100;
+    public int baseHealth = 10;
+
+    public int survivedDays = 0;
+    public int daysToWin = 5;
+    public bool showAllRanges = false;
+
+
+    public GamePhase currentPhase = GamePhase.Start;
+
+    public float prepTime = 5f;
+    public float dayTime = 20f;
+    public float nightTime = 15f;
+
+    public TextMeshProUGUI goldText;
+    public TextMeshProUGUI healthText;
+    public TextMeshProUGUI phaseText;
+    public TextMeshProUGUI waveText;
+    public TextMeshProUGUI startText;
+    public TextMeshProUGUI gameOverText;
+    public TextMeshProUGUI winText;
+    public TextMeshProUGUI wavePopup;
+
+    private float timer;
+    private bool gameStarted = false;
+
+    void Awake()
+    {
+        instance = this;
+    }
+
+    void Start()
+    {
+        timer = prepTime;
+
+        if (startText != null)
+            startText.gameObject.SetActive(true);
+
+        if (gameOverText != null)
+            gameOverText.gameObject.SetActive(false);
+
+        if (winText != null)
+            winText.gameObject.SetActive(false);
+
+        if (wavePopup != null)
+            wavePopup.gameObject.SetActive(false);
+
+        SetGameplayUI(false);
+    }
+
+    void Update()
+    {
+        if (currentPhase == GamePhase.Start)
+        {
+            if (Input.GetKeyDown(KeyCode.Space))
+            {
+                gameStarted = true;
+                currentPhase = GamePhase.Prep;
+                timer = prepTime;
+
+                if (startText != null)
+                    startText.gameObject.SetActive(false);
+
+                SetGameplayUI(true);
+                UpdateUI();
+            }
+
+            return;
+        }
+
+        if (currentPhase == GamePhase.GameOver || currentPhase == GamePhase.Win)
+        {
+            if (Input.GetKeyDown(KeyCode.R))
+            {
+                SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+            }
+
+            return;
+        }
+
+        timer -= Time.deltaTime;
+
+        if (timer <= 0f)
+        {
+            SwitchPhase();
+        }
+
+        UpdateUI();
+    }
+
+    void SwitchPhase()
+    {
+        if (currentPhase == GamePhase.Prep)
+        {
+            currentPhase = GamePhase.Day;
+            timer = dayTime;
+        }
+        else if (currentPhase == GamePhase.Day)
+        {
+            survivedDays++;
+
+            if (survivedDays >= daysToWin && baseHealth > 0)
+            {
+                WinGame();
+                return;
+            }
+
+            currentPhase = GamePhase.Night;
+            timer = nightTime;
+        }
+        else if (currentPhase == GamePhase.Night)
+        {
+            currentPhase = GamePhase.Day;
+            timer = dayTime;
+        }
+
+        EnemySpawner spawner = FindAnyObjectByType<EnemySpawner>();
+
+        if (spawner != null)
+            spawner.ResetWave();
+
+        if (currentPhase == GamePhase.Day)
+            ShowWaveText();
+
+        UpdateUI();
+    }
+
+    public bool CanBuild()
+    {
+        return currentPhase == GamePhase.Prep || currentPhase == GamePhase.Night;
+    }
+
+    public bool IsDay()
+    {
+        return currentPhase == GamePhase.Day;
+    }
+
+    public bool IsGameStarted()
+    {
+        return gameStarted;
+    }
+
+    public void AddGold(int amount)
+    {
+        gold += amount;
+        UpdateUI();
+    }
+
+    public bool SpendGold(int amount)
+    {
+        if (gold >= amount)
+        {
+            gold -= amount;
+            UpdateUI();
+            return true;
+        }
+
+        Debug.Log("Not enough gold!");
+        return false;
+    }
+
+    public void TakeBaseDamage(int damage)
+    {
+        if (currentPhase == GamePhase.GameOver || currentPhase == GamePhase.Win)
+            return;
+
+        baseHealth -= damage;
+
+        if (baseHealth <= 0)
+        {
+            baseHealth = 0;
+            currentPhase = GamePhase.GameOver;
+
+            SetGameplayUI(false);
+
+            if (gameOverText != null)
+            {
+                gameOverText.text = "GAME OVER\nPress R to Restart";
+                gameOverText.gameObject.SetActive(true);
+            }
+        }
+
+        UpdateUI();
+    }
+
+    void WinGame()
+    {
+        currentPhase = GamePhase.Win;
+        SetGameplayUI(false);
+
+        if (winText != null)
+        {
+            winText.text = "YOU WIN\nBase survived 5 days!\nPress R to Restart";
+            winText.gameObject.SetActive(true);
+        }
+
+        Debug.Log("You Win");
+    }
+
+    void ShowWaveText()
+    {
+        if (wavePopup == null) return;
+
+        EnemySpawner spawner = FindAnyObjectByType<EnemySpawner>();
+
+        if (spawner != null)
+            wavePopup.text = "WAVE " + spawner.wave;
+
+        wavePopup.gameObject.SetActive(true);
+        Invoke(nameof(HideWaveText), 2f);
+    }
+
+    void HideWaveText()
+    {
+        if (wavePopup != null)
+            wavePopup.gameObject.SetActive(false);
+    }
+
+    void UpdateUI()
+    {
+        if (goldText != null)
+            goldText.text = "Gold: " + gold;
+
+        if (healthText != null)
+            healthText.text = "Health: " + baseHealth;
+
+        if (phaseText != null)
+            phaseText.text = currentPhase + " " + Mathf.CeilToInt(timer);
+
+        EnemySpawner spawner = FindAnyObjectByType<EnemySpawner>();
+
+        if (waveText != null && spawner != null)
+            waveText.text = "Wave: " + spawner.wave;
+    }
+
+    void SetGameplayUI(bool state)
+    {
+        if (goldText != null)
+            goldText.gameObject.SetActive(state);
+
+        if (healthText != null)
+            healthText.gameObject.SetActive(state);
+
+        if (phaseText != null)
+            phaseText.gameObject.SetActive(state);
+
+        if (waveText != null)
+            waveText.gameObject.SetActive(state);
+    }
+}

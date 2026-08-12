@@ -1,0 +1,124 @@
+using UnityEngine;
+using System.Collections;
+
+public class PathGenerator : MonoBehaviour
+{
+    public float pathWidth = 0.9f;
+    public bool createGround = false;
+
+    private Sprite squareSprite;
+
+    IEnumerator Start()
+    {
+        yield return null;
+
+        CreateSquareSprite();
+
+        if (createGround)
+        {
+            CreateSprite(
+                "Ground_Background",
+                new Vector3(0, 0, 5),
+                new Vector3(22, 14, 1),
+                0,
+                new Color(0.12f, 0.35f, 0.12f),
+                -20
+            );
+        }
+
+        GameObject[] waypointObjects = GameObject.FindGameObjectsWithTag("Waypoint");
+
+        if (waypointObjects.Length < 2)
+        {
+            Debug.Log("Waypoint bulunamadı.");
+            yield break;
+        }
+
+        Transform[] waypoints = new Transform[waypointObjects.Length];
+
+        for (int i = 0; i < waypointObjects.Length; i++)
+            waypoints[i] = waypointObjects[i].transform;
+
+        System.Array.Sort(waypoints, (a, b) =>
+            GetWaypointNumber(a.name).CompareTo(GetWaypointNumber(b.name))
+        );
+
+        for (int i = 0; i < waypoints.Length - 1; i++)
+        {
+            CreatePathSegment(waypoints[i].position, waypoints[i + 1].position, i);
+        }
+
+        Debug.Log("Path çizildi.");
+    }
+
+    void CreateSquareSprite()
+    {
+        Texture2D tex = new Texture2D(1, 1);
+        tex.SetPixel(0, 0, Color.white);
+        tex.Apply();
+
+        squareSprite = Sprite.Create(
+            tex,
+            new Rect(0, 0, 1, 1),
+            new Vector2(0.5f, 0.5f),
+            1f
+        );
+    }
+
+    int GetWaypointNumber(string name)
+    {
+        string number = name.Replace("Waypoint", "");
+        int.TryParse(number, out int result);
+        return result;
+    }
+
+    void CreatePathSegment(Vector3 start, Vector3 end, int index)
+    {
+        Vector3 mid = (start + end) / 2f;
+        Vector3 dir = end - start;
+
+        float length = dir.magnitude;
+        float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+
+        CreateSprite(
+            "Path_Border_" + index,
+            new Vector3(mid.x, mid.y, 0),
+            new Vector3(length, pathWidth + 0.35f, 1),
+            angle,
+            new Color(0.20f, 0.12f, 0.04f),
+            -3
+        );
+
+        CreateSprite(
+            "Path_Main_" + index,
+            new Vector3(mid.x, mid.y, 0),
+            new Vector3(length, pathWidth, 1),
+            angle,
+            new Color(0.55f, 0.35f, 0.16f),
+            -2
+        );
+
+        CreateSprite(
+            "Path_Highlight_" + index,
+            new Vector3(mid.x, mid.y + 0.05f, 0),
+            new Vector3(length * 0.85f, pathWidth * 0.15f, 1),
+            angle,
+            new Color(0.75f, 0.55f, 0.28f),
+            -1
+        );
+    }
+
+    void CreateSprite(string name, Vector3 position, Vector3 scale, float rotationZ, Color color, int sortingOrder)
+    {
+        GameObject obj = new GameObject(name);
+
+        obj.transform.position = position;
+        obj.transform.localScale = scale;
+        obj.transform.rotation = Quaternion.Euler(0, 0, rotationZ);
+
+        SpriteRenderer sr = obj.AddComponent<SpriteRenderer>();
+        sr.sprite = squareSprite;
+        sr.color = color;
+        sr.sortingOrder = sortingOrder;
+    }
+}
